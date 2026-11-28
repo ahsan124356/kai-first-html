@@ -16,9 +16,9 @@
                              langsung lewat menu Pengaturan di dalam aplikasi).
    ========================================================================= */
 const CONFIG = {
-  BENDAHARA_WA_DEFAULT: '6281234567890', // <-- GANTI NOMOR WA BENDAHARA DI SINI
+  BENDAHARA_WA_DEFAULT: '62813444', // <-- GANTI NOMOR WA BENDAHARA DI SINI
   DEFAULT_PASSWORD: 'kai1234',           // <-- GANTI PASSWORD DEFAULT DI SINI
-  CLASS_NAME_DEFAULT: 'X 7',
+  CLASS_NAME_DEFAULT: 'XI RPL 1',
   WEEKLY_FEE: 5000,                      // Nominal kas per minggu (Rp 5.000)
   STORAGE_KEY: 'kas_kelas_app_v1',
   AUTH_KEY: 'kas_kelas_auth_v1',
@@ -29,6 +29,13 @@ const CONFIG = {
 
 /* ---------- Kategori Pengeluaran ---------- */
 const EXPENSE_CATEGORIES = {
+  atk:        { label: 'ATK & Fotokopi',        icon: 'pen-tool',        color: '#4FA9A0', bg: '#DDF0ED' },
+  kebersihan: { label: 'Kebersihan Kelas',      icon: 'sparkles',        color: '#5E9C6E', bg: '#E3EEE4' },
+  acara:      { label: 'Acara & Konsumsi',      icon: 'party-popper',    color: '#E07A48', bg: '#FDE6D6' },
+  sosial:     { label: 'Dana Sosial & Kasih',   icon: 'heart-handshake', color: '#D2634A', bg: '#FBE3DC' },
+  dekorasi:   { label: 'Dekorasi & Inventaris', icon: 'palette',         color: '#B58918', bg: '#FFF5D6' },
+  lainnya:    { label: 'Keperluan Lainnya',     icon: 'package',         color: '#6C7D75', bg: '#EAEFE9' }
+};
 
 /* ---------- Palet Warna Avatar Siswa ---------- */
 const AVATAR_PALETTES = [

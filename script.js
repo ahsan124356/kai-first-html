@@ -16,9 +16,9 @@
                              langsung lewat menu Pengaturan di dalam aplikasi).
    ========================================================================= */
 const CONFIG = {
-  BENDAHARA_WA_DEFAULT: '62813444', // <-- GANTI NOMOR WA BENDAHARA DI SINI
-  DEFAULT_PASSWORD: 'kai1234',           // <-- GANTI PASSWORD DEFAULT DI SINI
-  CLASS_NAME_DEFAULT: 'XI RPL 1',
+  BENDAHARA_WA_DEFAULT: '6281234567890', // <-- GANTI NOMOR WA BENDAHARA DI SINI
+  DEFAULT_PASSWORD: 'kas2026',           // <-- GANTI PASSWORD DEFAULT DI SINI
+  CLASS_NAME_DEFAULT: 'X 7',
   WEEKLY_FEE: 5000,                      // Nominal kas per minggu (Rp 5.000)
   STORAGE_KEY: 'kas_kelas_app_v1',
   AUTH_KEY: 'kas_kelas_auth_v1',
@@ -178,95 +178,98 @@ function showToast(message, type = 'info') {
 }
 
 /* =========================================================================
-   2. DATA AWAL (18 SISWA, 8 MINGGU, RIWAYAT PENGELUARAN) & LOCALSTORAGE
+   2. DATA AWAL (KELAS X 7: 33 SISWA, 8 MINGGU) & LOCALSTORAGE
    ========================================================================= */
 function buildDemoData() {
+  // Data awal diambil dari backup kas kelas X 7 (28 Nov 2026)
   const weeks = [
-    { id: 'w1', label: 'Minggu 1', date: '2026-01-05' },
-    { id: 'w2', label: 'Minggu 2', date: '2026-01-12' },
-    { id: 'w3', label: 'Minggu 3', date: '2026-01-19' },
-    { id: 'w4', label: 'Minggu 4', date: '2026-01-26' },
-    { id: 'w5', label: 'Minggu 5', date: '2026-02-02' },
-    { id: 'w6', label: 'Minggu 6', date: '2026-02-09' },
-    { id: 'w7', label: 'Minggu 7', date: '2026-02-16' },
-    { id: 'w8', label: 'Minggu 8', date: '2026-02-23' }
+    { id: "w1", label: "Minggu 1", date: "2026-01-05" },
+    { id: "w2", label: "Minggu 2", date: "2026-01-12" },
+    { id: "w3", label: "Minggu 3", date: "2026-01-19" },
+    { id: "w4", label: "Minggu 4", date: "2026-01-26" },
+    { id: "w5", label: "Minggu 5", date: "2026-02-02" },
+    { id: "w6", label: "Minggu 6", date: "2026-02-09" },
+    { id: "w7", label: "Minggu 7", date: "2026-02-16" },
+    { id: "w8", label: "Minggu 8", date: "2026-02-23" }
   ];
 
-  const rawStudents = [
-    { id: 's01', name: 'Alya Putri Ramadhani',  phone: '6281234500001', paidWeeks: 8, onTimeOffset: 0 },
-    { id: 's02', name: 'Bagas Pratama Wijaya',  phone: '6281234500002', paidWeeks: 8, onTimeOffset: 1 },
-    { id: 's03', name: 'Citra Kirana Lestari',  phone: '6281234500003', paidWeeks: 8, onTimeOffset: 0 },
-    { id: 's04', name: 'Dimas Arya Saputra',    phone: '6281234500004', paidWeeks: 6, onTimeOffset: 2 },
-    { id: 's05', name: 'Eka Nabila Azzahra',    phone: '6281234500005', paidWeeks: 8, onTimeOffset: 0 },
-    { id: 's06', name: 'Fajar Nugroho Hidayat', phone: '6281234500006', paidWeeks: 5, onTimeOffset: 3 },
-    { id: 's07', name: 'Gita Permata Sari',     phone: '6281234500007', paidWeeks: 8, onTimeOffset: 1 },
-    { id: 's08', name: 'Hafiz Maulana Akbar',   phone: '6281234500008', paidWeeks: 7, onTimeOffset: 1 },
-    { id: 's09', name: 'Indah Cahyani Putri',   phone: '6281234500009', paidWeeks: 8, onTimeOffset: 0 },
-    { id: 's10', name: 'Joko Susilo Wibowo',    phone: '6281234500010', paidWeeks: 4, onTimeOffset: 5 },
-    { id: 's11', name: 'Karina Maharani',       phone: '6281234500011', paidWeeks: 8, onTimeOffset: 2 },
-    { id: 's12', name: 'Luthfi Hakim Prasetyo', phone: '6281234500012', paidWeeks: 6, onTimeOffset: 2 },
-    { id: 's13', name: 'Maya Safitri Ningrum',  phone: '6281234500013', paidWeeks: 8, onTimeOffset: 0 },
-    { id: 's14', name: 'Naufal Rizky Aditya',   phone: '6281234500014', paidWeeks: 7, onTimeOffset: 1 },
-    { id: 's15', name: 'Olivia Natasya',        phone: '6281234500015', paidWeeks: 8, onTimeOffset: 1 },
-    { id: 's16', name: 'Pandu Satria Utama',    phone: '6281234500016', paidWeeks: 5, onTimeOffset: 4 },
-    { id: 's17', name: 'Qori Aulia Rahma',      phone: '6281234500017', paidWeeks: 8, onTimeOffset: 0 },
-    { id: 's18', name: 'Raka Danuarta',         phone: '6281234500018', paidWeeks: 6, onTimeOffset: 2 }
+  const students = [
+    { id: "s01", name: "Lyo", phone: "6281234500001" },
+    { id: "s02", name: "Raka", phone: "6281234500002" },
+    { id: "s03", name: "Aisha", phone: "6281234500003" },
+    { id: "s04", name: "Nanta", phone: "6281234500004" },
+    { id: "s05", name: "Andien", phone: "6281234500005" },
+    { id: "s06", name: "Velly", phone: "6281234500006" },
+    { id: "s07", name: "Callysta", phone: "6281234500007" },
+    { id: "s08", name: "Chelsea", phone: "6281234500008" },
+    { id: "s09", name: "Arsa", phone: "6281234500009" },
+    { id: "s10", name: "Erina", phone: "6281234500010" },
+    { id: "s11", name: "Ervina", phone: "6281234500011" },
+    { id: "s12", name: "Fitri", phone: "6281234500012" },
+    { id: "s13", name: "Ahsan", phone: "6281390579934" },
+    { id: "s14", name: "Bagas", phone: "6281234500014" },
+    { id: "s15", name: "Ana", phone: "6281234500015" },
+    { id: "s16", name: "Malika", phone: "6281234500016" },
+    { id: "s17", name: "Quha", phone: "6281234500017" },
+    { id: "s18", name: "Ali", phone: "6281234500018" },
+    { id: "s_mwzpz2yb_qmyor", name: "Randy", phone: "" },
+    { id: "s_mwzq0aaa_yfqvz", name: "Ardi", phone: "" },
+    { id: "s_mwzq0fxi_3e6dv", name: "Izam", phone: "" },
+    { id: "s_mwzq0kbe_7sb36", name: "Irly", phone: "" },
+    { id: "s_mwzq0oxg_9sgsb", name: "Aji", phone: "" },
+    { id: "s_mwzq0tes_b24c1", name: "Qila", phone: "" },
+    { id: "s_mwzq14gt_jczbe", name: "Alberto", phone: "" },
+    { id: "s_mwzq19up_spids", name: "Putra", phone: "" },
+    { id: "s_mwzq1gnh_kw4ma", name: "Restu", phone: "" },
+    { id: "s_mwzq1po8_9bfo9", name: "Kiki", phone: "" },
+    { id: "s_mwzq2a3q_3jrq9", name: "Sasmita", phone: "" },
+    { id: "s_mwzq2nc4_dk3zt", name: "Silva", phone: "" },
+    { id: "s_mwzq2se5_q4kca", name: "Eka", phone: "" },
+    { id: "s_mwzq2x2h_4q29j", name: "Lila", phone: "" },
+    { id: "s_mwzq348u_jg2xs", name: "Ulfi", phone: "" },
+    { id: "s_mwzq3ekx_oubdp", name: "Khanza", phone: "" },
+    { id: "s_mwzq3jts_xqrp1", name: "Zihzin", phone: "" }
   ];
 
-  const students = rawStudents.map(st => ({
-    id: st.id,
-    name: st.name,
-    phone: st.phone
-  }));
+  const payments = {
+    "s01": {},
+    "s02": {},
+    "s03": {},
+    "s04": {},
+    "s05": {},
+    "s06": {},
+    "s07": {},
+    "s08": {},
+    "s09": {},
+    "s10": {},
+    "s11": {},
+    "s12": {},
+    "s13": {},
+    "s14": {},
+    "s15": {},
+    "s16": {},
+    "s17": {},
+    "s18": {},
+    "s_mwzpz2yb_qmyor": {},
+    "s_mwzq0aaa_yfqvz": {},
+    "s_mwzq0fxi_3e6dv": {},
+    "s_mwzq0kbe_7sb36": {},
+    "s_mwzq0oxg_9sgsb": {},
+    "s_mwzq0tes_b24c1": {},
+    "s_mwzq14gt_jczbe": {},
+    "s_mwzq19up_spids": {},
+    "s_mwzq1gnh_kw4ma": {},
+    "s_mwzq1po8_9bfo9": {},
+    "s_mwzq2a3q_3jrq9": {},
+    "s_mwzq2nc4_dk3zt": {},
+    "s_mwzq2se5_q4kca": {},
+    "s_mwzq2x2h_4q29j": {},
+    "s_mwzq348u_jg2xs": {},
+    "s_mwzq3ekx_oubdp": {},
+    "s_mwzq3jts_xqrp1": {}
+  };
 
-  const payments = {};
-  rawStudents.forEach(st => {
-    payments[st.id] = {};
-    for (let i = 0; i < st.paidWeeks; i++) {
-      const wk = weeks[i];
-      const baseDate = new Date(wk.date + 'T08:00:00');
-      baseDate.setDate(baseDate.getDate() + st.onTimeOffset);
-      payments[st.id][wk.id] = baseDate.toISOString().slice(0, 10);
-    }
-  });
-
-  const expenses = [
-    {
-      id: 'e1',
-      amount: 35000,
-      purpose: 'Spidol Snowman 4 pcs + Tinta Refill Papan Tulis',
-      date: '2026-01-14',
-      category: 'atk'
-    },
-    {
-      id: 'e2',
-      amount: 45000,
-      purpose: 'Sapu Ijuk, Pengki & Pengharum Ruangan Kelas',
-      date: '2026-01-24',
-      category: 'kebersihan'
-    },
-    {
-      id: 'e3',
-      amount: 25000,
-      purpose: 'Fotokopi Kisi-Kisi & Lembar Latihan Ujian',
-      date: '2026-02-04',
-      category: 'atk'
-    },
-    {
-      id: 'e4',
-      amount: 60000,
-      purpose: 'Konsumsi Rapat Kerja Kelompok & Dekorasi Mading',
-      date: '2026-02-14',
-      category: 'acara'
-    },
-    {
-      id: 'e5',
-      amount: 50000,
-      purpose: 'Buah tangan menjenguk teman kelas yang sakit',
-      date: '2026-02-20',
-      category: 'sosial'
-    }
-  ];
+  const expenses = [];
 
   return {
     settings: {

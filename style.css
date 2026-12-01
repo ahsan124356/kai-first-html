@@ -886,3 +886,5 @@ svg.lucide { width: 18px; height: 18px; stroke-width: 2; flex-shrink: 0; display
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+.exp-amt.inc-amt { color: inherit; }
+.report-stats { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }

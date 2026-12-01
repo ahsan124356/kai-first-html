@@ -76,7 +76,7 @@
       <section class="section hero" id="ringkasan">
         <div class="container">
           <div class="hero-head">
-            <span class="eyebrow"><span class="live-dot"></span>Kas Kelas <b data-bind="className">XI RPL 1</b> · Real-time</span>
+            <span class="eyebrow"><span class="live-dot"></span>Kas Kelas <b data-bind="className">X 7</b> · Real-time</span>
             <h1 class="display split-title">Uang kas kelas, <span class="hl">transparan</span> &amp; tanpa drama.</h1>
             <p class="lead" data-reveal>Pantau saldo, cek siapa yang belum bayar, lalu konfirmasi pembayaran lewat QR WhatsApp dalam hitungan detik. Iuran cuma <b>Rp 5.000 / minggu</b>.</p>
             <div class="hero-cta" data-reveal>
@@ -414,7 +414,7 @@
           <div class="section-head">
             <span class="eyebrow"><i data-lucide="settings"></i>Pengaturan</span>
             <h2 class="split-title">Pengaturan, keamanan &amp; <span class="hl">backup data.</span></h2>
-            <p data-reveal>Data tersimpan di localStorage browser ini. Rutin lakukan export backup supaya data aman jika browser dibersihkan.</p>
+            <p data-reveal>Data tersimpan di database online. Tetap rutin lakukan export backup sebagai cadangan.</p>
           </div>
           <div class="settings-grid" data-stagger>
             <form class="card form-card" id="classForm" autocomplete="off" novalidate>
@@ -441,7 +441,7 @@
               <div class="field-row">
                 <div class="field">
                   <label for="pwNew">Password baru</label>
-                  <input class="input" type="password" id="pwNew" autocomplete="new-password" minlength="4" required />
+                  <input class="input" type="password" id="pwNew" autocomplete="new-password" minlength="8" required />
                 </div>
                 <div class="field">
                   <label for="pwConfirm">Ulangi</label>
@@ -464,9 +464,8 @@
 
             <div class="card form-card danger-zone">
               <h3 class="card-title"><i data-lucide="triangle-alert"></i>Zona Berbahaya</h3>
-              <p class="form-note">Tindakan di bawah tidak bisa dibatalkan. Export backup terlebih dahulu. Password &amp; nomor WA tidak ikut terhapus.</p>
+              <p class="form-note">Tindakan di bawah tidak bisa dibatalkan. Export backup terlebih dahulu. Info kelas, nomor WA bendahara, dan password tidak ikut terhapus.</p>
               <div class="btn-stack">
-                <button class="btn btn-soft-danger" type="button" id="btnResetDemo"><i data-lucide="rotate-ccw"></i>Muat Ulang Data Contoh</button>
                 <button class="btn btn-danger-solid" type="button" id="btnWipe"><i data-lucide="trash-2"></i>Hapus Semua Data</button>
               </div>
             </div>
@@ -483,7 +482,7 @@
         <span class="brand-logo"><i data-lucide="wallet"></i></span>
         <span class="brand-text">Kas<span>Kelas</span></span>
       </div>
-      <p>© <span id="footerYear">2026</span> Kas Kelas <span data-bind="className">XE 3</span> · Data tersimpan aman di database.</p>
+      <p>© <span id="footerYear">2026</span> Kas Kelas <span data-bind="className">X 7</span> · Data tersimpan aman di database.</p>
     </div>
   </footer>
 
@@ -670,6 +669,7 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 
   <!-- ================= APLIKASI ================= -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="script.js"></script>
 </body>
 </html>

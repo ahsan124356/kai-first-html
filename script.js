@@ -1,6 +1,6 @@
 /* =========================================================================
    KAS KELAS — script.js
-   HTML + CSS + Vanilla JavaScript (localStorage, GSAP + ScrollTrigger,
+   HTML + CSS + Vanilla JavaScript (Supabase, GSAP + ScrollTrigger,
    Lenis Smooth Scroll, QRCode.js, Lucide Icons)
    ========================================================================= */
 
@@ -10,17 +10,19 @@
    1. BENDAHARA_WA_DEFAULT : Nomor WhatsApp Bendahara (format internasional
                              tanpa tanda '+' atau spasi, awali dengan 62).
                              Contoh: '6281234567890'
-   2. DEFAULT_PASSWORD     : Password / PIN awal untuk membuka Panel Bendahara.
-                             Contoh: 'kas2026'
-                             (Bendahara juga bisa mengganti Nomor WA & Password
-                             langsung lewat menu Pengaturan di dalam aplikasi).
+   2. SUPABASE_URL & SUPABASE_KEY : dari project Supabase kamu (pakai
+                             publishable key, JANGAN secret / service_role).
+   3. BENDAHARA_EMAIL      : email akun bendahara di Supabase Authentication.
+                             Password-nya TIDAK ditulis di file ini.
    ========================================================================= */
 const CONFIG = {
-  BENDAHARA_WA_DEFAULT: '6281234567890', // <-- GANTI NOMOR WA BENDAHARA DI SINI
-  DEFAULT_PASSWORD: 'kas2026',           // <-- GANTI PASSWORD DEFAULT DI SINI
+  BENDAHARA_WA_DEFAULT: '6281390579934', // <-- GANTI NOMOR WA BENDAHARA DI SINI
+  SUPABASE_URL: 'https://nfoakqxpdttgyvfpxbpi.supabase.co', // Project URL
+  SUPABASE_KEY: 'sb_publishable_WB9e-ZyhfEbNZGE2LpfvcQ_JKTXuA6e', // publishable key
+  BENDAHARA_EMAIL: 'xttujuu@gmail.com', // email akun bendahara
+  REFRESH_SECONDS: 15,                    // Jeda ambil data terbaru
   CLASS_NAME_DEFAULT: 'X 7',
-  WEEKLY_FEE: 5000,                      // Nominal kas per minggu (Rp 5.000)
-  STORAGE_KEY: 'kas_kelas_app_v1',
+  WEEKLY_FEE: 5000,                       // Nominal kas per minggu (Rp 5.000)
   AUTH_KEY: 'kas_kelas_auth_v1',
   MAX_LOGIN_ATTEMPTS: 3,                 // Batas salah password sebelum cooldown
   COOLDOWN_SECONDS: 20,                  // Durasi cooldown (detik) saat salah 3x
@@ -135,21 +137,6 @@ function uid(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function simpleHash(str) {
-  // Hash ringan dengan salt statis agar password tidak tersimpan plain-text
-  const salted = `kasKelasSalt::${str}::2026`;
-  let h1 = 0xdeadbeef ^ salted.length;
-  let h2 = 0x41c6ce57 ^ salted.length;
-  for (let i = 0; i < salted.length; i++) {
-    const ch = salted.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return 'h$' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
-}
-
 function refreshIcons(root = document) {
   if (window.lucide && typeof window.lucide.createIcons === 'function') {
     window.lucide.createIcons({ attrs: { 'stroke-width': 2 } });
@@ -178,146 +165,130 @@ function showToast(message, type = 'info') {
 }
 
 /* =========================================================================
-   2. DATA AWAL (KELAS X 7: 33 SISWA, 8 MINGGU) & LOCALSTORAGE
+   2. DATA ONLINE (SUPABASE)
+   - kas_publik : data kas, bisa dibaca semua orang (tanpa nomor WA siswa)
+   - kas_kontak : nomor WA siswa, hanya bisa dibaca bendahara
    ========================================================================= */
-function buildDemoData() {
-  // Data awal diambil dari backup kas kelas X 7 (28 Nov 2026)
-  const weeks = [
-    { id: "w1", label: "Minggu 1", date: "2026-01-05" },
-    { id: "w2", label: "Minggu 2", date: "2026-01-12" },
-    { id: "w3", label: "Minggu 3", date: "2026-01-19" },
-    { id: "w4", label: "Minggu 4", date: "2026-01-26" },
-    { id: "w5", label: "Minggu 5", date: "2026-02-02" },
-    { id: "w6", label: "Minggu 6", date: "2026-02-09" },
-    { id: "w7", label: "Minggu 7", date: "2026-02-16" },
-    { id: "w8", label: "Minggu 8", date: "2026-02-23" }
-  ];
+let db = null;
+let dataVersion = 0;       // versi data terakhir dari server
+let dataLoaded = false;    // true setelah berhasil mengambil data
+let savePending = false;   // ada perubahan yang belum terkirim
+let saveTask = null;       // proses simpan yang sedang berjalan
+let loadSerial = 0;        // untuk mengabaikan balasan lama
 
-  const students = [
-    { id: "s01", name: "Lyo", phone: "6281234500001" },
-    { id: "s02", name: "Raka", phone: "6281234500002" },
-    { id: "s03", name: "Aisha", phone: "6281234500003" },
-    { id: "s04", name: "Nanta", phone: "6281234500004" },
-    { id: "s05", name: "Andien", phone: "6281234500005" },
-    { id: "s06", name: "Velly", phone: "6281234500006" },
-    { id: "s07", name: "Callysta", phone: "6281234500007" },
-    { id: "s08", name: "Chelsea", phone: "6281234500008" },
-    { id: "s09", name: "Arsa", phone: "6281234500009" },
-    { id: "s10", name: "Erina", phone: "6281234500010" },
-    { id: "s11", name: "Ervina", phone: "6281234500011" },
-    { id: "s12", name: "Fitri", phone: "6281234500012" },
-    { id: "s13", name: "Ahsan", phone: "6281390579934" },
-    { id: "s14", name: "Bagas", phone: "6281234500014" },
-    { id: "s15", name: "Ana", phone: "6281234500015" },
-    { id: "s16", name: "Malika", phone: "6281234500016" },
-    { id: "s17", name: "Quha", phone: "6281234500017" },
-    { id: "s18", name: "Ali", phone: "6281234500018" },
-    { id: "s_mwzpz2yb_qmyor", name: "Randy", phone: "" },
-    { id: "s_mwzq0aaa_yfqvz", name: "Ardi", phone: "" },
-    { id: "s_mwzq0fxi_3e6dv", name: "Izam", phone: "" },
-    { id: "s_mwzq0kbe_7sb36", name: "Irly", phone: "" },
-    { id: "s_mwzq0oxg_9sgsb", name: "Aji", phone: "" },
-    { id: "s_mwzq0tes_b24c1", name: "Qila", phone: "" },
-    { id: "s_mwzq14gt_jczbe", name: "Alberto", phone: "" },
-    { id: "s_mwzq19up_spids", name: "Putra", phone: "" },
-    { id: "s_mwzq1gnh_kw4ma", name: "Restu", phone: "" },
-    { id: "s_mwzq1po8_9bfo9", name: "Kiki", phone: "" },
-    { id: "s_mwzq2a3q_3jrq9", name: "Sasmita", phone: "" },
-    { id: "s_mwzq2nc4_dk3zt", name: "Silva", phone: "" },
-    { id: "s_mwzq2se5_q4kca", name: "Eka", phone: "" },
-    { id: "s_mwzq2x2h_4q29j", name: "Lila", phone: "" },
-    { id: "s_mwzq348u_jg2xs", name: "Ulfi", phone: "" },
-    { id: "s_mwzq3ekx_oubdp", name: "Khanza", phone: "" },
-    { id: "s_mwzq3jts_xqrp1", name: "Zihzin", phone: "" }
-  ];
+function initDatabase() {
+  if (!window.supabase || CONFIG.SUPABASE_URL.startsWith('GANTI') || CONFIG.SUPABASE_KEY.startsWith('GANTI')) {
+    return false;
+  }
+  // persistSession false: setelah halaman dimuat ulang, bendahara harus login lagi
+  db = window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_KEY, {
+    auth: { persistSession: false }
+  });
+  return true;
+}
 
-  const payments = {
-    "s01": {},
-    "s02": {},
-    "s03": {},
-    "s04": {},
-    "s05": {},
-    "s06": {},
-    "s07": {},
-    "s08": {},
-    "s09": {},
-    "s10": {},
-    "s11": {},
-    "s12": {},
-    "s13": {},
-    "s14": {},
-    "s15": {},
-    "s16": {},
-    "s17": {},
-    "s18": {},
-    "s_mwzpz2yb_qmyor": {},
-    "s_mwzq0aaa_yfqvz": {},
-    "s_mwzq0fxi_3e6dv": {},
-    "s_mwzq0kbe_7sb36": {},
-    "s_mwzq0oxg_9sgsb": {},
-    "s_mwzq0tes_b24c1": {},
-    "s_mwzq14gt_jczbe": {},
-    "s_mwzq19up_spids": {},
-    "s_mwzq1gnh_kw4ma": {},
-    "s_mwzq1po8_9bfo9": {},
-    "s_mwzq2a3q_3jrq9": {},
-    "s_mwzq2nc4_dk3zt": {},
-    "s_mwzq2se5_q4kca": {},
-    "s_mwzq2x2h_4q29j": {},
-    "s_mwzq348u_jg2xs": {},
-    "s_mwzq3ekx_oubdp": {},
-    "s_mwzq3jts_xqrp1": {}
-  };
-
-  const expenses = [];
-
+function normalizeState(raw, updatedAt) {
+  const src = raw || {};
   return {
-    settings: {
+    settings: Object.assign({
       className: CONFIG.CLASS_NAME_DEFAULT,
       bendaharaWa: '',
       weeklyFee: CONFIG.WEEKLY_FEE
-    },
-    students,
-    weeks,
-    payments,
-    expenses,
-    updatedAt: new Date().toISOString()
+    }, src.settings || {}),
+    students: Array.isArray(src.students) ? src.students : [],
+    weeks: Array.isArray(src.weeks) ? src.weeks : [],
+    payments: src.payments || {},
+    expenses: Array.isArray(src.expenses) ? src.expenses : [],
+    updatedAt: updatedAt || src.updatedAt || null
   };
 }
 
-function loadState() {
-  try {
-    const raw = localStorage.getItem(CONFIG.STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.students) && Array.isArray(parsed.weeks)) {
-        parsed.settings = Object.assign({
-          className: CONFIG.CLASS_NAME_DEFAULT,
-          bendaharaWa: '',
-          weeklyFee: CONFIG.WEEKLY_FEE
-        }, parsed.settings || {});
-        parsed.payments = parsed.payments || {};
-        parsed.expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
-        state = parsed;
-        return;
-      }
-    }
-  } catch (err) {
-    console.warn('Gagal memuat data localStorage, menggunakan data awal:', err);
+// Ambil data terbaru. Hasil: 'changed' | 'same' | 'skipped'. Melempar error bila gagal.
+async function loadState({ force = false } = {}) {
+  if (!db) throw new Error('Supabase belum diatur.');
+  const serial = ++loadSerial;
+  const withContacts = isAdminUnlocked;
+
+  const pub = await db.from('kas_publik').select('data, versi, diubah').eq('id', 1).single();
+  if (pub.error) throw pub.error;
+
+  let contacts = {};
+  if (withContacts) {
+    const res = await db.from('kas_kontak').select('data').eq('id', 1).single();
+    if (res.error) throw res.error;
+    contacts = res.data.data || {};
   }
-  state = buildDemoData();
-  saveState(false);
+
+  // Abaikan balasan lama, atau bila ada perubahan lokal / status login berubah
+  if (serial !== loadSerial || savePending || saveTask || withContacts !== isAdminUnlocked) return 'skipped';
+  if (!force && dataLoaded && pub.data.versi === dataVersion) return 'same';
+
+  const next = normalizeState(pub.data.data, pub.data.diubah);
+  next.students = next.students.map(st => ({ ...st, phone: contacts[st.id] || '' }));
+  state = next;
+  dataVersion = pub.data.versi;
+  dataLoaded = true;
+  return 'changed';
 }
 
-function saveState(touchTimestamp = true) {
-  if (touchTimestamp) {
-    state.updatedAt = new Date().toISOString();
+// Pisahkan nomor WA siswa dari data publik
+function buildPayload() {
+  const contacts = {};
+  const students = state.students.map(({ phone, ...rest }) => {
+    if (phone) contacts[rest.id] = phone;
+    return rest;
+  });
+  const { updatedAt, ...data } = state;
+  return JSON.parse(JSON.stringify({ data: { ...data, students }, contacts }));
+}
+
+// Dipanggil setiap ada perubahan. Klik beruntun dikirim berurutan.
+function saveState() {
+  if (!db || !isAdminUnlocked || !dataLoaded) return;
+  state.updatedAt = new Date().toISOString();
+  savePending = true;
+  if (!saveTask) {
+    saveTask = flushSave().finally(() => { saveTask = null; });
   }
+}
+
+async function flushSave() {
+  await Promise.resolve(); // pastikan saveTask sudah terisi
   try {
-    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(state));
+    while (savePending) {
+      savePending = false;
+      const { data, contacts } = buildPayload();
+      const res = await db.rpc('simpan_kas', { p_data: data, p_kontak: contacts, p_versi: dataVersion });
+      if (res.error) throw res.error;
+      dataVersion = res.data;
+    }
   } catch (err) {
-    console.error('Gagal menyimpan ke localStorage:', err);
-    showToast('Gagal menyimpan data ke localStorage.', 'error');
+    console.error('Gagal menyimpan:', err);
+    savePending = false;
+    dataLoaded = false; // tahan perubahan sampai data server dimuat ulang
+    const conflict = String(err.message || '').includes('KONFLIK');
+    showToast(conflict
+      ? 'TIDAK TERSIMPAN: data sudah diubah dari perangkat lain. Data terbaru akan dimuat, lalu ulangi perubahanmu.'
+      : 'TIDAK TERSIMPAN: cek koneksi atau login ulang. Perubahan terakhir dibatalkan setelah data dimuat ulang.', 'error');
+    setTimeout(() => refreshData({ force: true }), 0);
+  }
+}
+
+function canEdit() {
+  if (dataLoaded) return true;
+  showToast('Data dari server belum termuat. Tunggu sebentar lalu coba lagi.', 'warn');
+  return false;
+}
+
+async function refreshData({ force = false } = {}) {
+  try {
+    if (await loadState({ force }) === 'changed') {
+      renderAll({ preservePaySelection: true, keepPayWeeks: true });
+    }
+  } catch (err) {
+    console.warn('Gagal mengambil data:', err);
+    const el = $('#statUpdated');
+    if (el) el.textContent = db ? 'Gagal mengambil data. Mencoba lagi…' : 'Database belum diatur.';
   }
 }
 
@@ -328,7 +299,6 @@ function loadAuth() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
         authState = {
-          customHash: parsed.customHash || null,
           failedAttempts: Number(parsed.failedAttempts) || 0,
           lockUntil: Number(parsed.lockUntil) || 0
         };
@@ -338,7 +308,7 @@ function loadAuth() {
   } catch (e) {
     console.warn('Auth storage reset:', e);
   }
-  authState = { customHash: null, failedAttempts: 0, lockUntil: 0 };
+  authState = { failedAttempts: 0, lockUntil: 0 };
   saveAuth();
 }
 
@@ -350,21 +320,13 @@ function saveAuth() {
   }
 }
 
-function verifyPassword(inputPw) {
-  const clean = String(inputPw ?? '');
-  if (authState.customHash) {
-    return simpleHash(clean) === authState.customHash;
-  }
-  return clean === CONFIG.DEFAULT_PASSWORD;
-}
-
 function getActiveWaNumber() {
   const custom = normalizePhone(state?.settings?.bendaharaWa || '');
   return custom || normalizePhone(CONFIG.BENDAHARA_WA_DEFAULT);
 }
 
 function getFee() {
-  return Number(state?.settings?.weeklyFee) || CONFIG.WEEKLY_FEE;
+  return CONFIG.WEEKLY_FEE;
 }
 
 /* =========================================================================
@@ -558,7 +520,7 @@ function renderAll(options = {}) {
   renderBindings();
   renderHeroStats(summary);
   renderArrearsSection(summary);
-  renderPaySection(summary, options.preservePaySelection);
+  renderPaySection(summary, options.preservePaySelection, options.keepPayWeeks);
   renderLeaderboardSection(summary);
   renderExpensesPublic(summary);
 
@@ -736,7 +698,9 @@ function renderArrearsSection(summary) {
 /* ---------- Pilih Nama & Bayar via QR WhatsApp ---------- */
 let qrInstance = null;
 
-function renderPaySection(summary, preserveSelection = false) {
+function renderPaySection(summary, preserveSelection = false, keepWeeks = false) {
+  const checkedBefore = keepWeeks ? $$('.js-pay-week-cb:checked').map(cb => cb.value) : null;
+  const idBefore = $('#paySelect')?.value;
   const select = $('#paySelect');
   if (!select) return;
 
@@ -760,7 +724,7 @@ function renderPaySection(summary, preserveSelection = false) {
   const hint = $('#payHint');
   if (hint) hint.textContent = `Setiap minggu = ${formatRupiah(summary.fee)} (otomatis menghitung kelipatan)`;
 
-  renderPayWeeksForStudent(select.value);
+  renderPayWeeksForStudent(select.value, keepWeeks && idBefore === select.value && $$('.js-pay-week-cb').length ? checkedBefore : null);
 }
 
 function renderPayWeeksForStudent(studentId, checkedWeekIds = null) {
@@ -1375,14 +1339,12 @@ function renderSettingsInfo(summary) {
 
   const pwStatus = $('#pwStatus');
   if (pwStatus) {
-    pwStatus.innerHTML = authState.customHash
-      ? 'Status: Menggunakan <b>password kustom</b> yang telah diperbarui bendahara.'
-      : `Status: Menggunakan password default (<code>${escapeHTML(CONFIG.DEFAULT_PASSWORD)}</code>).`;
+    pwStatus.textContent = 'Password akun bendahara disimpan di Supabase, bukan di file web.';
   }
 
   const dataInfo = $('#dataInfo');
   if (dataInfo) {
-    dataInfo.innerHTML = `Tersimpan <b>${summary.totalStudents} siswa</b>, <b>${summary.totalWeeks} minggu</b>, <b>${summary.paidCheckCount} centang pembayaran</b>, dan <b>${state.expenses.length} catatan pengeluaran</b> di browser ini.`;
+    dataInfo.innerHTML = `Tersimpan <b>${summary.totalStudents} siswa</b>, <b>${summary.totalWeeks} minggu</b>, <b>${summary.paidCheckCount} centang pembayaran</b>, dan <b>${state.expenses.length} catatan pengeluaran</b> di database online.`;
   }
 }
 
@@ -1454,11 +1416,19 @@ function switchPanel(targetPanel) {
   }, 80);
 }
 
-function lockAdminPanel(reasonMessage = 'Panel Bendahara telah dikunci.') {
-  isAdminUnlocked = false;
+async function lockAdminPanel(reasonMessage = 'Panel Bendahara telah dikunci.') {
+  if (!isAdminUnlocked) return;
   clearTimeout(idleTimer);
+  if (saveTask) await saveTask;       // selesaikan penyimpanan dulu
+  if (!isAdminUnlocked) return;
+  isAdminUnlocked = false;
+  state.students.forEach(st => { st.phone = ''; }); // buang nomor WA dari layar
+  $$('.modal.open').forEach(m => closeModal(m));
+  confirmCallback = null;
   switchPanel('siswa');
+  renderAll({ preservePaySelection: true });
   showToast(reasonMessage, 'info');
+  try { await db?.auth.signOut({ scope: 'local' }); } catch (e) { console.warn(e); }
 }
 
 function resetIdleTimer() {
@@ -1559,23 +1529,66 @@ function triggerShake(el) {
   el.classList.add('shake');
 }
 
-function handleLoginSubmit(e) {
+let loginBusy = false;
+
+async function handleLoginSubmit(e) {
   e.preventDefault();
-  if (checkAndStartCooldown()) return;
+  if (loginBusy || checkAndStartCooldown()) return;
 
   const input = $('#loginInput');
   const errEl = $('#loginError');
   const card = $('#loginCard');
+  const submit = $('#loginSubmit');
   const val = input?.value || '';
 
-  if (verifyPassword(val)) {
+  if (!db) {
+    if (errEl) errEl.textContent = 'Database belum diatur di script.js.';
+    return;
+  }
+  if (!val) return;
+
+  loginBusy = true;
+  if (submit) submit.disabled = true;
+  if (errEl) errEl.textContent = 'Memeriksa…';
+  let error;
+  try {
+    ({ error } = await db.auth.signInWithPassword({ email: CONFIG.BENDAHARA_EMAIL, password: val }));
+  } catch (err) {
+    error = err;
+  }
+
+  if (!error) {
+    isAdminUnlocked = true;
+    try {
+      await loadState({ force: true });
+      if (!dataLoaded) throw new Error('Data belum termuat.');
+    } catch (err) {
+      console.error(err);
+      isAdminUnlocked = false;
+      await db.auth.signOut({ scope: 'local' });
+      loginBusy = false;
+      if (submit) submit.disabled = false;
+      if (errEl) errEl.textContent = 'Login berhasil, tapi data gagal dimuat. Coba lagi.';
+      return;
+    }
+    loginBusy = false;
+    if (submit) submit.disabled = false;
     authState.failedAttempts = 0;
     authState.lockUntil = 0;
     saveAuth();
-    isAdminUnlocked = true;
+    if (input) input.value = '';
+    renderAll({ preservePaySelection: true });
     closeModal($('#loginModal'));
     switchPanel('admin');
     showToast('Selamat datang di Panel Bendahara!', 'success');
+    return;
+  }
+
+  loginBusy = false;
+  if (submit) submit.disabled = false;
+  // Gangguan jaringan / server tidak dihitung sebagai salah password
+  if (error.code !== 'invalid_credentials') {
+    if (errEl) errEl.textContent = 'Gagal login: ' + (error.message || 'cek koneksi.');
     return;
   }
 
@@ -1649,6 +1662,7 @@ function askConfirm({ title = 'Yakin?', message = '', okText = 'Ya, Lanjutkan', 
    8. AKSI BENDAHARA (CENTANG, MINGGU, SISWA, PENGELUARAN, EXPORT/IMPORT)
    ========================================================================= */
 function togglePaymentCheck(studentId, weekId, buttonEl) {
+  if (!canEdit()) return;
   if (!state.payments[studentId]) state.payments[studentId] = {};
   const currentlyPaid = Boolean(state.payments[studentId][weekId]);
 
@@ -1669,6 +1683,7 @@ function togglePaymentCheck(studentId, weekId, buttonEl) {
 }
 
 function toggleAllWeekChecks(weekId) {
+  if (!canEdit()) return;
   const wk = state.weeks.find(w => w.id === weekId);
   if (!wk) return;
 
@@ -1732,6 +1747,8 @@ function openWeekModal(weekId = null) {
 
 function handleWeekFormSubmit(e) {
   e.preventDefault();
+  if (!canEdit()) return;
+  e.preventDefault();
   const id = ($('#weekId')?.value || '').trim();
   const label = ($('#weekLabel')?.value || '').trim();
   const date = ($('#weekDate')?.value || '').trim();
@@ -1769,6 +1786,7 @@ function deleteWeekColumn(weekId) {
     okText: 'Ya, Hapus Kolom',
     danger: true,
     onConfirm: () => {
+      if (!canEdit()) return;
       state.weeks = state.weeks.filter(w => w.id !== weekId);
       Object.keys(state.payments).forEach(sId => {
         delete state.payments[sId][weekId];
@@ -1808,6 +1826,8 @@ function openStudentModal(studentId = null) {
 
 function handleStudentFormSubmit(e) {
   e.preventDefault();
+  if (!canEdit()) return;
+  e.preventDefault();
   const id = ($('#stuId')?.value || '').trim();
   const name = ($('#stuName')?.value || '').trim();
   const phone = normalizePhone($('#stuPhone')?.value || '');
@@ -1846,6 +1866,7 @@ function deleteStudent(studentId) {
     okText: 'Ya, Hapus Siswa',
     danger: true,
     onConfirm: () => {
+      if (!canEdit()) return;
       state.students = state.students.filter(s => s.id !== studentId);
       delete state.payments[studentId];
       saveState();
@@ -1868,6 +1889,8 @@ function populateExpenseCategories() {
 }
 
 function handleExpenseFormSubmit(e) {
+  e.preventDefault();
+  if (!canEdit()) return;
   e.preventDefault();
   const amount = Math.round(Number($('#expAmount')?.value || 0));
   const purpose = ($('#expPurpose')?.value || '').trim();
@@ -1908,6 +1931,7 @@ function deleteExpense(expenseId) {
     okText: 'Ya, Hapus',
     danger: true,
     onConfirm: () => {
+      if (!canEdit()) return;
       state.expenses = state.expenses.filter(e => e.id !== expenseId);
       saveState();
       renderAll({ preservePaySelection: true });
@@ -1991,6 +2015,7 @@ function exportBackupJson() {
 }
 
 function handleImportJsonFile(file) {
+  if (!canEdit()) return;
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
@@ -2678,6 +2703,7 @@ function bindEvents() {
   // Pengaturan Kelas & Nomor WA
   $('#classForm')?.addEventListener('submit', e => {
     e.preventDefault();
+    if (!canEdit()) return;
     const cls = ($('#setClassName')?.value || '').trim() || CONFIG.CLASS_NAME_DEFAULT;
     const wa = normalizePhone($('#setWa')?.value || '');
     state.settings.className = cls;
@@ -2688,18 +2714,14 @@ function bindEvents() {
   });
 
   // Ganti Password Bendahara
-  $('#passwordForm')?.addEventListener('submit', e => {
+  $('#passwordForm')?.addEventListener('submit', async e => {
     e.preventDefault();
     const oldPw = $('#pwOld')?.value || '';
     const newPw = $('#pwNew')?.value || '';
     const confirmPw = $('#pwConfirm')?.value || '';
 
-    if (!verifyPassword(oldPw)) {
-      showToast('Password lama tidak sesuai!', 'error');
-      return;
-    }
-    if (newPw.length < 4) {
-      showToast('Password baru minimal 4 karakter.', 'warn');
+    if (newPw.length < 8) {
+      showToast('Password baru minimal 8 karakter.', 'warn');
       return;
     }
     if (newPw !== confirmPw) {
@@ -2707,16 +2729,21 @@ function bindEvents() {
       return;
     }
 
-    authState.customHash = simpleHash(newPw);
-    authState.failedAttempts = 0;
-    authState.lockUntil = 0;
-    saveAuth();
-
-    $('#pwOld').value = '';
-    $('#pwNew').value = '';
-    $('#pwConfirm').value = '';
-    renderSettingsInfo(computeSummary());
-    showToast('Password Panel Bendahara berhasil diperbarui!', 'success');
+    try {
+      const check = await db.auth.signInWithPassword({ email: CONFIG.BENDAHARA_EMAIL, password: oldPw });
+      if (check.error) {
+        showToast('Password lama tidak sesuai atau koneksi bermasalah.', 'error');
+        return;
+      }
+      const res = await db.auth.updateUser({ password: newPw, current_password: oldPw });
+      if (res.error) throw res.error;
+      $('#pwOld').value = '';
+      $('#pwNew').value = '';
+      $('#pwConfirm').value = '';
+      showToast('Password Panel Bendahara berhasil diperbarui!', 'success');
+    } catch (err) {
+      showToast('Gagal mengganti password: ' + err.message, 'error');
+    }
   });
 
   // Backup & Export / Import
@@ -2730,24 +2757,6 @@ function bindEvents() {
   $('#btnExportCsv')?.addEventListener('click', exportCsvReport);
 
   // Zona Berbahaya
-  $('#btnResetDemo')?.addEventListener('click', () => {
-    askConfirm({
-      title: 'Muat Ulang Data Contoh?',
-      message: 'Data siswa, minggu, dan pengeluaran saat ini akan diganti dengan 18 siswa contoh awal.',
-      okText: 'Ya, Muat Data Contoh',
-      danger: true,
-      onConfirm: () => {
-        const keepSettings = { ...state.settings };
-        state = buildDemoData();
-        state.settings.className = keepSettings.className || CONFIG.CLASS_NAME_DEFAULT;
-        state.settings.bendaharaWa = keepSettings.bendaharaWa || '';
-        saveState();
-        renderAll({ preservePaySelection: false });
-        showToast('Data contoh berhasil dimuat ulang.', 'success');
-      }
-    });
-  });
-
   $('#btnWipe')?.addEventListener('click', () => {
     askConfirm({
       title: 'Kosongkan Seluruh Pembukuan?',
@@ -2755,6 +2764,7 @@ function bindEvents() {
       okText: 'Ya, Hapus Semua',
       danger: true,
       onConfirm: () => {
+        if (!canEdit()) return;
         state.students = [];
         state.weeks = [{ id: uid('w'), label: 'Minggu 1', date: todayISO() }];
         state.payments = {};
@@ -2769,7 +2779,8 @@ function bindEvents() {
 
 /* ---------- Bootstrapping ---------- */
 document.addEventListener('DOMContentLoaded', () => {
-  loadState();
+  state = normalizeState();
+  initDatabase();
   loadAuth();
   populateExpenseCategories();
   renderAll();
@@ -2777,4 +2788,15 @@ document.addEventListener('DOMContentLoaded', () => {
   initCalculator();
   updateSwitcherIndicator();
   initSmoothScrollAndGSAP();
+
+  refreshData();
+  setInterval(() => {
+    if (!document.hidden && !$('.modal.open')) refreshData();
+  }, CONFIG.REFRESH_SECONDS * 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !$('.modal.open')) refreshData();
+  });
+  window.addEventListener('beforeunload', e => {
+    if (saveTask) { e.preventDefault(); e.returnValue = ''; }
+  });
 });

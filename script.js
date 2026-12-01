@@ -199,6 +199,7 @@ function normalizeState(raw, updatedAt) {
     weeks: Array.isArray(src.weeks) ? src.weeks : [],
     payments: src.payments || {},
     expenses: Array.isArray(src.expenses) ? src.expenses : [],
+    incomes: Array.isArray(src.incomes) ? src.incomes : [],
     updatedAt: updatedAt || src.updatedAt || null
   };
 }
@@ -382,11 +383,13 @@ function computeSummary() {
   // Urutkan tunggakan dari yang paling banyak menunggak
   arrearsStudents.sort((a, b) => b.unpaidCount - a.unpaidCount || a.student.name.localeCompare(b.student.name));
 
-  const totalIncome = paidCheckCount * fee;
+  const duesIncome = paidCheckCount * fee;
+  const otherIncome = state.incomes.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  const totalIncome = duesIncome + otherIncome;
   const totalExpense = state.expenses.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
   const balance = totalIncome - totalExpense;
   const totalExpected = totalStudents * totalWeeks * fee;
-  const totalDebt = Math.max(0, totalExpected - totalIncome);
+  const totalDebt = Math.max(0, totalExpected - duesIncome); // pemasukan lain tidak mengurangi tunggakan
 
   // Target Minggu Ini (minggu paling akhir)
   const latestWeek = totalWeeks > 0 ? state.weeks[totalWeeks - 1] : null;
@@ -419,6 +422,8 @@ function computeSummary() {
     paidCheckCount,
     lunasStudentsCount,
     arrearsStudents,
+    duesIncome,
+    otherIncome,
     totalIncome,
     totalExpense,
     balance,
@@ -530,6 +535,8 @@ function renderAll(options = {}) {
   renderStudentCards(summary);
   renderAdminExpenses(summary);
   renderSettingsInfo(summary);
+  renderIncomes(summary);
+  renderMonthlyReport();
 
   refreshIcons();
 }
@@ -561,7 +568,7 @@ function renderHeroStats(summary) {
   }
 
   const incSub = $('#statIncomeSub');
-  if (incSub) incSub.textContent = `${summary.paidCheckCount} setoran terkumpul dari ${summary.totalWeeks} minggu`;
+  if (incSub) incSub.textContent = `${summary.paidCheckCount} setoran iuran + ${formatRupiah(summary.otherIncome)} pemasukan lain`;
 
   const expSub = $('#statExpenseSub');
   if (expSub) expSub.textContent = `${state.expenses.length} transaksi tercatat transparan`;
@@ -948,7 +955,7 @@ function renderLeaderboardSection(summary) {
   if (sideEl) {
     const punctualCount = ranked.filter(r => r.isAllPaid).length;
     const disciplineRate = summary.totalExpected > 0
-      ? Math.round((summary.totalIncome / summary.totalExpected) * 100)
+      ? Math.round((summary.duesIncome / summary.totalExpected) * 100)
       : 0;
 
     sideEl.innerHTML = `
@@ -1072,7 +1079,7 @@ function renderAdminStats(summary) {
   const sSub = $('#aSaldoSub');
   if (sSub) sSub.textContent = `${summary.lunasStudentsCount}/${summary.totalStudents} siswa lunas`;
   const iSub = $('#aIncomeSub');
-  if (iSub) iSub.textContent = `${summary.paidCheckCount} centang × ${formatRupiah(summary.fee)}`;
+  if (iSub) iSub.textContent = `${summary.paidCheckCount} centang × ${formatRupiah(summary.fee)} + lain ${formatRupiah(summary.otherIncome)}`;
   const eSub = $('#aExpenseSub');
   if (eSub) eSub.textContent = `${state.expenses.length} item pengeluaran`;
   const dSub = $('#aDebtSub');
@@ -1218,7 +1225,7 @@ function renderKasTable(summary) {
     <tr>
       <td class="sticky-col foot-label">Total Terkumpul / Minggu</td>
       ${footCellsHTML}
-      <td class="foot-total"><b>${formatRupiah(summary.totalIncome)}</b></td>
+      <td class="foot-total"><b>${formatRupiah(summary.duesIncome)}</b></td>
     </tr>
   `;
 }
@@ -1956,6 +1963,7 @@ function copyGroupSummary() {
     ``,
     `💰 *Saldo Terkini:* ${formatRupiah(summary.balance)}`,
     `📈 *Total Pemasukan:* ${formatRupiah(summary.totalIncome)}`,
+    `➕ *Termasuk Pemasukan Lain:* ${formatRupiah(summary.otherIncome)}`,
     `📉 *Total Pengeluaran:* ${formatRupiah(summary.totalExpense)}`,
     `✅ *Siswa Lunas:* ${summary.lunasStudentsCount}/${summary.totalStudents} siswa`,
     ``,
@@ -2034,6 +2042,7 @@ function handleImportJsonFile(file) {
         weeks: parsed.weeks,
         payments: parsed.payments || {},
         expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+        incomes: Array.isArray(parsed.incomes) ? parsed.incomes : [],
         updatedAt: new Date().toISOString()
       };
       saveState();
@@ -2093,6 +2102,15 @@ function exportCsvReport() {
   lines.push(['Total Pengeluaran (Rp)', summary.totalExpense].map(escCsv).join(','));
   lines.push(['Saldo Akhir (Rp)', summary.balance].map(escCsv).join(','));
   lines.push(['Total Tunggakan (Rp)', summary.totalDebt].map(escCsv).join(','));
+
+  if (state.incomes.length > 0) {
+    lines.push('');
+    lines.push(['RIWAYAT PEMASUKAN LAIN'].map(escCsv).join(','));
+    lines.push(['Tanggal', 'Sumber', 'Nominal (Rp)'].map(escCsv).join(','));
+    state.incomes.forEach(e => {
+      lines.push([e.date, e.source, e.amount].map(escCsv).join(','));
+    });
+  }
 
   if (state.expenses.length > 0) {
     lines.push('');
@@ -2760,7 +2778,7 @@ function bindEvents() {
   $('#btnWipe')?.addEventListener('click', () => {
     askConfirm({
       title: 'Kosongkan Seluruh Pembukuan?',
-      message: 'Semua daftar siswa, kolom minggu, centang kas, dan riwayat pengeluaran akan dikosongkan dari awal.',
+      message: 'Semua daftar siswa, kolom minggu, centang kas, dan riwayat pengeluaran dan pemasukan lain akan dikosongkan dari awal.',
       okText: 'Ya, Hapus Semua',
       danger: true,
       onConfirm: () => {
@@ -2769,12 +2787,156 @@ function bindEvents() {
         state.weeks = [{ id: uid('w'), label: 'Minggu 1', date: todayISO() }];
         state.payments = {};
         state.expenses = [];
+        state.incomes = [];
         saveState();
         renderAll({ preservePaySelection: false });
         showToast('Seluruh data pembukuan telah dikosongkan.', 'info');
       }
     });
   });
+}
+
+/* =========================================================================
+   PEMASUKAN LAIN & LAPORAN BULANAN
+   ========================================================================= */
+function renderIncomes(summary) {
+  const sorted = [...state.incomes].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const itemHTML = (inc, canDelete) => `
+    <li class="expense-item">
+      <div class="exp-icon icon-sage"><i data-lucide="hand-coins"></i></div>
+      <div class="exp-info">
+        <strong>${escapeHTML(inc.source)}</strong>
+        <span>${escapeHTML(formatDateID(inc.date))}</span>
+      </div>
+      <b class="exp-amt inc-amt">+${formatRupiah(inc.amount)}</b>
+      ${canDelete ? `<button type="button" class="icon-btn icon-btn-sm danger js-delete-income" data-income-id="${escapeHTML(inc.id)}" title="Hapus pemasukan"><i data-lucide="trash-2"></i></button>` : ''}
+    </li>`;
+  [['#pubIncomeList', false], ['#adminIncomeList', true]].forEach(([sel, canDelete]) => {
+    const list = $(sel);
+    if (!list) return;
+    list.innerHTML = sorted.length
+      ? sorted.map(inc => itemHTML(inc, canDelete)).join('')
+      : '<li class="empty-state"><h4>Belum ada pemasukan lain</h4></li>';
+  });
+  $$('.js-other-income-total').forEach(el => { el.textContent = `Total: ${formatRupiah(summary.otherIncome)}`; });
+}
+
+function handleIncomeFormSubmit(e) {
+  e.preventDefault();
+  if (!canEdit()) return;
+  const amount = Math.round(Number($('#incAmount')?.value || 0));
+  const source = ($('#incSource')?.value || '').trim();
+  const date = ($('#incDate')?.value || todayISO()).trim();
+  if (amount <= 0) {
+    showToast('Masukkan nominal pemasukan yang valid.', 'warn');
+    return;
+  }
+  if (!source) {
+    showToast('Tuliskan sumber pemasukan.', 'warn');
+    return;
+  }
+  state.incomes.push({ id: uid('i'), amount, source, date });
+  saveState();
+  $('#incAmount').value = '';
+  $('#incSource').value = '';
+  renderAll({ preservePaySelection: true });
+  showToast(`Pemasukan ${formatRupiah(amount)} dicatat.`, 'success');
+}
+
+function deleteIncome(incomeId) {
+  const inc = state.incomes.find(i => i.id === incomeId);
+  if (!inc) return;
+  askConfirm({
+    title: 'Hapus Pemasukan Ini?',
+    message: `Hapus "${inc.source}" sebesar ${formatRupiah(inc.amount)}? Saldo kas akan berkurang.`,
+    okText: 'Ya, Hapus',
+    danger: true,
+    onConfirm: () => {
+      if (!canEdit()) return;
+      state.incomes = state.incomes.filter(i => i.id !== incomeId);
+      saveState();
+      renderAll({ preservePaySelection: true });
+      showToast('Pemasukan dihapus.', 'info');
+    }
+  });
+}
+
+// Iuran masuk bulan sesuai tanggal dicentang (tanggal minggu bila tanggalnya tidak ada)
+function computeMonthlyReport(month) {
+  const fee = getFee();
+  const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
+  const entries = [];
+  state.students.forEach(stu => {
+    state.weeks.forEach(wk => {
+      const paid = state.payments?.[stu.id]?.[wk.id];
+      if (paid) {
+        entries.push({ date: isDate(paid) ? paid : wk.date, type: 'Iuran', note: `${stu.name} - ${wk.label}`, in: fee, out: 0 });
+      }
+    });
+  });
+  state.incomes.forEach(i => entries.push({ date: i.date, type: 'Pemasukan lain', note: i.source, in: Number(i.amount) || 0, out: 0 }));
+  state.expenses.forEach(x => entries.push({ date: x.date, type: 'Pengeluaran', note: x.purpose, in: 0, out: Number(x.amount) || 0 }));
+
+  const monthOf = e => String(e.date || '').slice(0, 7);
+  const rows = entries.filter(e => monthOf(e) === month).sort((a, b) => a.date.localeCompare(b.date));
+  const opening = entries.filter(e => monthOf(e) < month).reduce((acc, e) => acc + e.in - e.out, 0);
+  const sum = (type, key) => rows.filter(r => r.type === type).reduce((acc, r) => acc + r[key], 0);
+  const dues = sum('Iuran', 'in');
+  const other = sum('Pemasukan lain', 'in');
+  const expense = sum('Pengeluaran', 'out');
+  return { month, rows, opening, dues, other, expense, closing: opening + dues + other - expense };
+}
+
+function renderMonthlyReport() {
+  const input = $('#reportMonth');
+  if (!input) return;
+  if (!input.value) input.value = todayISO().slice(0, 7);
+  const r = computeMonthlyReport(input.value);
+  [['#repOpening', r.opening], ['#repDues', r.dues], ['#repOther', r.other], ['#repExpense', r.expense], ['#repClosing', r.closing]]
+    .forEach(([sel, val]) => { const el = $(sel); if (el) el.textContent = formatRupiah(val); });
+}
+
+function exportMonthlyReport() {
+  if (!canEdit()) return;
+  const month = $('#reportMonth')?.value || '';
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    showToast('Pilih bulan laporan dulu.', 'warn');
+    return;
+  }
+  const r = computeMonthlyReport(month);
+  // Teks yang diawali = + - @ diberi tanda petik agar tidak dibaca sebagai rumus
+  const escCsv = val => {
+    let t = String(val ?? '');
+    if (typeof val === 'string' && /^[=+\-@]/.test(t)) t = `'${t}`;
+    return `"${t.replace(/"/g, '""')}"`;
+  };
+  const lines = [
+    ['LAPORAN BULANAN KAS KELAS', state.settings.className],
+    ['Bulan', month],
+    [],
+    ['Saldo Awal (Rp)', r.opening],
+    ['Iuran Masuk (Rp)', r.dues],
+    ['Pemasukan Lain (Rp)', r.other],
+    ['Pengeluaran (Rp)', r.expense],
+    ['Saldo Akhir (Rp)', r.closing],
+    [],
+    ['Tanggal', 'Jenis', 'Keterangan', 'Masuk (Rp)', 'Keluar (Rp)'],
+    ...r.rows.map(x => [x.date, x.type, x.note, x.in, x.out])
+  ].map(row => row.map(escCsv).join(','));
+  downloadBlob('\uFEFF' + lines.join('\r\n'), `laporan-bulanan-${month}.csv`, 'text/csv;charset=utf-8');
+  showToast('Laporan bulanan berhasil diunduh.', 'success');
+}
+
+function bindExtraEvents() {
+  $('#incomeForm')?.addEventListener('submit', handleIncomeFormSubmit);
+  $('#adminIncomeList')?.addEventListener('click', e => {
+    const btn = e.target.closest('.js-delete-income');
+    if (btn) deleteIncome(btn.dataset.incomeId);
+  });
+  $('#reportMonth')?.addEventListener('change', renderMonthlyReport);
+  $('#btnExportMonthly')?.addEventListener('click', exportMonthlyReport);
+  const dateInput = $('#incDate');
+  if (dateInput && !dateInput.value) dateInput.value = todayISO();
 }
 
 /* ---------- Bootstrapping ---------- */
@@ -2785,6 +2947,7 @@ document.addEventListener('DOMContentLoaded', () => {
   populateExpenseCategories();
   renderAll();
   bindEvents();
+  bindExtraEvents();
   initCalculator();
   updateSwitcherIndicator();
   initSmoothScrollAndGSAP();
